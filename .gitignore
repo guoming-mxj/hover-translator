@@ -1,6 +1,8 @@
 # ---- 构建产物（体积大，不放源码仓库，通过 Release 分发） ----
 build/
 dist/
+dist_old_*/
+dist_bak_*/
 *.zip
 
 # ---- Python ----
@@ -14,7 +16,9 @@ venv/
 debug.log
 cache.json
 build_run.log
+build_v2*.log
 run_err.txt
+proc.txt
 
 # ---- 临时/诊断脚本 ----
 diag.py
