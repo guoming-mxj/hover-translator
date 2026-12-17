@@ -1,7 +1,7 @@
 # ---- 构建产物（体积大，不放源码仓库，通过 Release 分发） ----
 build/
 dist/
-*.spec
+*.zip
 
 # ---- Python ----
 __pycache__/
@@ -19,6 +19,9 @@ run_err.txt
 # ---- 临时/诊断脚本 ----
 diag.py
 test_now.py
+*.bak_*
+test_grab.py
+test_grab2.py
 
 # ---- 系统/编辑器 ----
 Thumbs.db

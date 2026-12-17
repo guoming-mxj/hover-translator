@@ -26,7 +26,9 @@ from tray import TrayController
 _state = {
     "last_move": time.time(),
     "x": 0, "y": 0,
+    "anchor_x": 0, "anchor_y": 0,   # 悬停锚点：容差内抖动不算移动
     "last_word": None,
+    "last_word_x": 0, "last_word_y": 0,
     "last_query_time": 0.0,
     "modifier_pressed": False,
     "running": True,
@@ -34,8 +36,17 @@ _state = {
 
 
 def on_move(x, y):
+    prev_x, prev_y = _state["x"], _state["y"]
     _state["x"], _state["y"] = x, y
-    _state["last_move"] = time.time()
+    # 只在超出容差时才重置计时；容差内的手抖不算移动，否则永远触发不了
+    dx = abs(x - _state["anchor_x"])
+    dy = abs(y - _state["anchor_y"])
+    if dx > config.HOVER_PIXEL_TOLERANCE or dy > config.HOVER_PIXEL_TOLERANCE:
+        _state["anchor_x"], _state["anchor_y"] = x, y
+        _state["last_move"] = time.time()
+    elif (x, y) != (prev_x, prev_y):
+        # 抖动：更新坐标但不重置计时
+        pass
 
 
 def on_click(x, y, button, pressed):
@@ -50,6 +61,8 @@ def on_click(x, y, button, pressed):
     # 在其它地方点击：收起弹窗
     popup.hide()
     _state["last_word"] = None
+    _state["anchor_x"], _state["anchor_y"] = x, y
+    _state["last_move"] = time.time()
 
 
 def _on_key_press(key):
@@ -87,16 +100,16 @@ tray = None  # main() 中赋值为 TrayController 实例
 
 def hover_worker():
     while _state["running"]:
-        time.sleep(0.05)
+        time.sleep(0.04)
         now = time.time()
 
         if tray.paused:
             continue
-        if now - _state["last_move"] < config.HOVER_DELAY:
+        if now - _state["last_move"] < config.HOVER_STILL_TIME:
             continue
         if config.REQUIRE_MODIFIER and not _state["modifier_pressed"]:
             continue
-        if now - _state["last_query_time"] < 0.3:
+        if now - _state["last_query_time"] < 0.25:
             continue
 
         x, y = _state["x"], _state["y"]
@@ -107,17 +120,39 @@ def hover_worker():
                 continue
         except Exception:
             pass
+
+        # 取词期间鼠标又动了就放弃这次结果（避免抓到移动前的位置）
+        snap_x, snap_y = x, y
+
         # OCR 开关（托盘控制）
         ocr_backup = config.ENABLE_OCR_FALLBACK
         config.ENABLE_OCR_FALLBACK = tray.ocr_on
-        word = text_grabber.grab_text_at(x, y)
-        config.ENABLE_OCR_FALLBACK = ocr_backup
+        try:
+            word = text_grabber.grab_text_at(x, y)
+        except Exception as e:
+            app_log.log(f"取词异常: {e}")
+            word = None
+        finally:
+            config.ENABLE_OCR_FALLBACK = ocr_backup
+
         if not word:
+            # 没取到词：清掉 last_word，允许下次重新尝试
+            _state["last_word"] = None
             continue
+
+        # 同一个词且鼠标没挪地方 -> 不重复弹
         if word == _state["last_word"]:
+            moved = (abs(x - _state["last_word_x"]) > 24
+                     or abs(y - _state["last_word_y"]) > 24)
+            if not moved:
+                continue
+
+        if _state["x"] != snap_x or _state["y"] != snap_y:
+            # 取词过程中鼠标移动了，结果不可信，丢弃重试
             continue
 
         _state["last_word"] = word
+        _state["last_word_x"], _state["last_word_y"] = x, y
         app_log.log(f"悬停触发取词: {word!r} @ {x},{y}")
         _state["last_query_time"] = now
 

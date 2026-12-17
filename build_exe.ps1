@@ -1,10 +1,6 @@
-# 打包脚本：双击或在本目录执行 .\build_exe.ps1
-python -m PyInstaller --noconfirm --clean --windowed --name HoverTranslator `
-  --collect-all rapidocr_onnxruntime `
-  --collect-all pystray `
-  --collect-all PIL `
-  --hidden-import pynput.keyboard._win32 `
-  --hidden-import pynput.mouse._win32 `
-  main.py
+# 打包脚本：在本目录用 PowerShell 执行 .\build_exe.ps1
+# v2：改用 spec 文件，已包含 pywinauto / comtypes / pywin32 的 collect_all
+#     （v1 漏打 pywinauto，导致 UIA 取词在 exe 里完全失效）
+python -m PyInstaller --noconfirm --clean HoverTranslator.spec
 
 Write-Host "完成，产物位于 dist\HoverTranslator\HoverTranslator.exe"
